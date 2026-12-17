@@ -1,0 +1,10 @@
+- [x] Initialize Git, download the UCI archive and inspect all seven table schemas.
+- [x] Generate day-28 features and audit data quality, eligibility and disjoint splits.
+- [x] Train six estimators, choose by validation AP and export measured results.
+- [x] Train and compare day-14 and day-56 experiments.
+- [x] Implement API, seven dashboard views, review storage and live prediction.
+- [x] Execute leakage, split, validation, health and review tests.
+- [x] Execute four notebooks and document model, features, fairness and interviews.
+- [x] Build frontend, smoke-test local service and prepare Render Blueprint.
+- [ ] Publish to a user-owned Render account.
+- [ ] Optional secondary classification, SHAP, expanded EDA and capacity-aware calibration.

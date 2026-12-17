@@ -1,0 +1,14 @@
+data/
+node_modules/
+frontend/dist/
+__pycache__/
+.pytest_cache/
+.venv/
+.env
+*.sqlite*
+.ipynb_checkpoints/
+
+.agents/
+.aws/
+.codex/
+.ruff_cache/
