@@ -132,19 +132,21 @@ def students(
     q: str = "",
     course: str = "",
     risk: Literal["High", "Moderate", "Low", ""] = "",
+    status: Status | None = None,
     page: int = Query(1, ge=1),
     limit: int = Query(12, ge=1, le=100),
 ):
     health()
+    with closing(sqlite3.connect(DB)) as db:
+        statuses = dict(db.execute("SELECT id,status FROM reviews"))
     rows = [
         r
         for r in state["students"]
         if (q.strip().lower() in r["id"] or q.strip().lower() in r["label"].lower())
         and (not course or r["course"] == course)
         and (not risk or r["band"] == risk)
+        and (not status or statuses.get(r["id"], "Pending review") == status)
     ]
-    with closing(sqlite3.connect(DB)) as db:
-        statuses = dict(db.execute("SELECT id,status FROM reviews"))
     return {
         "total": len(rows),
         "items": [

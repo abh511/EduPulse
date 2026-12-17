@@ -9,7 +9,7 @@ const pages = [
   "Learning analytics",
   "Model lab",
   "Prediction playground",
-  "Intervention center",
+  "Check-ins",
   "Methodology",
 ];
 const courseLabels: Record<string, string> = {
@@ -33,7 +33,24 @@ const featureNames: Record<string, string> = {
   num_of_prev_attempts: "Previous course attempts",
   studied_credits: "Registered study credits",
 };
-const navigation = ["◈", "◎", "▥", "⌘", "◇", "☷", "▤"];
+const statuses = ["Pending review", "Reviewed", "Support offered", "Dismissed"];
+function BookMark() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 32 32" fill="none">
+      <path
+        d="M4 7c4-1 8 0 12 3 4-3 8-4 12-3v17c-4-1-8 0-12 3-4-3-8-4-12-3z"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M16 10v17M8 11l5 2m6 0 5-2"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+    </svg>
+  );
+}
 const number = (x: number) => x.toLocaleString("en-US");
 const pct = (x: number) => (100 * x).toFixed(1) + "%";
 async function api(path: string, options?: RequestInit) {
@@ -76,7 +93,7 @@ function Line({ points, x, y }: { points: number[][]; x: string; y: string }) {
           <g key={n}>
             <path
               d={"M45 " + py(max * n) + "h500"}
-              stroke="#373e3f"
+              stroke="#d6dceb"
               strokeDasharray="3 5"
             />
             <text x="1" y={py(max * n) + 4}>
@@ -85,7 +102,7 @@ function Line({ points, x, y }: { points: number[][]; x: string; y: string }) {
           </g>
         ))}
         <polygon
-          fill="#38cedf24"
+          fill="#235df018"
           points={
             points.map((p) => px(p[0]) + "," + py(p[1])).join(" ") +
             " " +
@@ -97,7 +114,7 @@ function Line({ points, x, y }: { points: number[][]; x: string; y: string }) {
         />
         <polyline
           fill="none"
-          stroke="#57d9e4"
+          stroke="#2157de"
           strokeWidth="3"
           points={points.map((p) => px(p[0]) + "," + py(p[1])).join(" ")}
         />
@@ -135,7 +152,7 @@ function Bars({ data, percent = false }: { data: Bag; percent?: boolean }) {
             <i
               style={{
                 width: (100 * v) / max + "%",
-                background: ["#69d8df", "#789ca7", "#5796b5", "#b9c6c9"][i % 4],
+                background: ["#285ae1", "#6481d4", "#386c8a", "#737aab"][i % 4],
               }}
             />
           </div>
@@ -154,6 +171,8 @@ function App() {
     [q, Q] = useState(""),
     [course, C] = useState(""),
     [risk, B] = useState(""),
+    [status, setStatus] = useState(""),
+    [queue, setQueue] = useState<Bag>(),
     [offset, N] = useState(1),
     [detail, D] = useState<Bag>(),
     [form, F] = useState<Bag>({}),
@@ -174,7 +193,13 @@ function App() {
     let alive = true;
     api(
       "students?" +
-        new URLSearchParams({ q, course, risk, page: String(offset) }),
+        new URLSearchParams({
+          q,
+          course,
+          risk,
+          ...(status ? { status } : {}),
+          page: String(offset),
+        }),
     )
       .then((r) => {
         if (alive) {
@@ -187,7 +212,20 @@ function App() {
     return () => {
       alive = false;
     };
-  }, [q, course, risk, offset, rev]);
+  }, [q, course, risk, status, offset, rev]);
+  useEffect(() => {
+    let active = true;
+    api("students?risk=High&status=Pending+review&limit=4")
+      .then((data) => {
+        if (active) setQueue(data);
+      })
+      .catch((e) => {
+        if (active) E(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [rev]);
   const nav = (i: number) => {
     P(i);
     D(undefined);
@@ -210,6 +248,60 @@ function App() {
       E(String(e));
     }
   };
+  function directory(checkIns: boolean, selectedCourse = "") {
+    B(checkIns ? "High" : "");
+    setStatus(checkIns ? "Pending review" : "");
+    C(selectedCourse);
+    Q("");
+    N(1);
+    nav(checkIns ? 5 : 1);
+  }
+  function profile(row: Bag) {
+    D(row);
+    V(undefined);
+    submit(row.features);
+    window.scrollTo(0, 0);
+  }
+  const [saving, setSaving] = useState(false);
+  function reviewControl(row: Bag) {
+    return (
+      <select
+        aria-label={"Review " + row.label}
+        value={row.status}
+        disabled={saving}
+        onChange={async (e) => {
+          const next = e.target.value;
+          setSaving(true);
+          try {
+            await api("interventions/" + row.id, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ status: next }),
+            });
+            D((current) =>
+              current?.id === row.id ? { ...current, status: next } : current,
+            );
+            if (
+              rows?.items.length === 1 &&
+              offset > 1 &&
+              status &&
+              status !== next
+            )
+              N(offset - 1);
+            U((n) => n + 1);
+          } catch (e) {
+            E(String(e));
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        {statuses.map((s) => (
+          <option key={s}>{s}</option>
+        ))}
+      </select>
+    );
+  }
   const table = (
     <>
       <div className="tools">
@@ -245,9 +337,22 @@ function App() {
             N(1);
           }}
         >
-          <option value="">All risk bands</option>
+          <option value="">All priorities</option>
           {["High", "Moderate", "Low"].map((k) => (
             <option key={k}>{k}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Review status"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            N(1);
+          }}
+        >
+          <option value="">All review statuses</option>
+          {statuses.map((s) => (
+            <option key={s}>{s}</option>
           ))}
         </select>
       </div>
@@ -258,9 +363,7 @@ function App() {
               {[
                 "Enrollment",
                 "Course",
-                "Resource clicks",
-                "Mean score",
-                "Risk estimate",
+                "Priority",
                 "Support action",
                 "Review",
               ].map((k) => (
@@ -272,59 +375,22 @@ function App() {
             {rows?.items.map((r: Bag) => (
               <tr key={r.id}>
                 <td>
-                  <button
-                    className="link"
-                    onClick={() => {
-                      D(r);
-                      V(undefined);
-                      submit(r.features);
-                    }}
-                  >
+                  <button className="link" onClick={() => profile(r)}>
                     {r.label}
                   </button>
                 </td>
                 <td>{courseLabels[r.course] ?? r.course}</td>
-                <td>{number(r.features.clicks)}</td>
-                <td>{r.score?.toFixed(1) ?? "—"}</td>
                 <td>
-                  <em className={r.band}>
-                    {r.band} · {pct(r.risk)}
-                  </em>
+                  <em className={r.band}>{r.band}</em>
                 </td>
                 <td>{r.action}</td>
-                <td>
-                  <select
-                    aria-label={"Review " + r.label}
-                    value={r.status}
-                    onChange={async (e) => {
-                      try {
-                        await api("interventions/" + r.id, {
-                          method: "PATCH",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ status: e.target.value }),
-                        });
-                        U(rev + 1);
-                      } catch (e) {
-                        E(String(e));
-                      }
-                    }}
-                  >
-                    {[
-                      "Pending review",
-                      "Reviewed",
-                      "Support offered",
-                      "Dismissed",
-                    ].map((k) => (
-                      <option key={k}>{k}</option>
-                    ))}
-                  </select>
-                </td>
+                <td>{reviewControl(r)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {!rows?.total && <p>No matching enrollments.</p>}
+      {rows?.total === 0 && <p>No matching enrollments.</p>}
       <div className="pager">
         <small>
           {number(rows?.total || 0)} enrollments · Page {offset}
@@ -375,79 +441,83 @@ function App() {
   );
   return (
     <div className="shell">
-      <aside>
-        <div className="brand">
-          <span aria-hidden="true">▥</span> EduPulse
+      <header>
+        <div className="topbar">
+          <button
+            className="brand"
+            onClick={() => nav(0)}
+            aria-label="EduPulse overview"
+          >
+            <span>
+              <BookMark />
+            </span>
+            EduPulse
+          </button>
+          <nav aria-label="Teaching workspace">
+            {[
+              [0, "Overview"],
+              [1, "Students"],
+              [5, "Check-ins"],
+            ].map(([i, label]) => (
+              <button
+                key={i}
+                aria-current={page === i ? "page" : undefined}
+                onClick={() => (i === 0 ? nav(0) : directory(i === 5))}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          <button className="research-link" onClick={() => nav(3)}>
+            Project research <span>↗</span>
+          </button>
         </div>
-        <small>Student success research</small>
-        <nav>
-          {pages.map((n, i) => (
-            <button
-              key={n}
-              className={page === i ? "sel" : ""}
-              onClick={() => nav(i)}
-            >
-              <strong aria-hidden="true">{navigation[i]}</strong>
-              {n}
-            </button>
-          ))}
-        </nav>
-        <footer>
-          <small>Research dataset</small>
-          <b>Open University Learning Analytics Dataset</b>
-          <a href="https://doi.org/10.24432/C5KK69">Explore OULAD ↗</a>
-        </footer>
-      </aside>
+      </header>
       <main>
         <div className="wrap">
-          <div
-            className={"intro " + (page === 0 && !detail ? "intro-home" : "")}
-          >
-            <div className="intro-copy">
-              <div className="eyebrow">
-                Open University · Research demonstration
-              </div>
-              <h1>
-                {detail
-                  ? "Enrollment profile"
-                  : page === 0
-                    ? "Student support briefing"
-                    : pages[page]}
-              </h1>
-              <p className="desc">
-                {
-                  [
-                    "Who might benefit from a check-in? EduPulse uses the first four weeks of course activity to estimate which enrollments may end in withdrawal.",
-                    "Explore anonymous enrollments in the held-out presentation.",
-                    "Explore historical activity and academic outcomes.",
-                    "Compare validation decisions with held-out model performance.",
-                    "Explore how observable behavior changes the model estimate.",
-                    "Prioritize supportive check-ins and record educator reviews.",
-                    "Inspect the source data and evaluation protocol.",
-                  ][page]
-                }
-              </p>
-            </div>
-            {page === 0 && !detail && overview && model && (
-              <div className="priority">
-                <small>Day {model.day} · October 2014 cohort</small>
-                <div>
-                  <b>{number(overview.high)}</b> enrollments flagged
-                </div>
-                <button
-                  onClick={() => {
-                    B("High");
-                    C("");
-                    Q("");
-                    N(1);
-                    nav(5);
-                  }}
-                >
-                  Review support queue <span>→</span>
-                </button>
-              </div>
-            )}
+          <div className="crumb">
+            EduPulse <span>/</span>{" "}
+            {detail
+              ? "Enrollment profile"
+              : [2, 3, 4, 6].includes(page)
+                ? "Project research"
+                : "Teaching workspace"}
           </div>
+          <div className="heading">
+            <h1>
+              {detail
+                ? detail.label
+                : page === 0
+                  ? "Teaching overview"
+                  : pages[page]}
+            </h1>
+            <p>
+              {detail
+                ? courseLabels[detail.course] + " · October 2014 intake"
+                : [
+                    "Plan student check-ins and find your course enrollments.",
+                    "Find an enrollment and review its course activity.",
+                    "Historical course activity and outcomes.",
+                    "Compare the models on an unseen academic intake.",
+                    "Explore how course activity changes the estimate.",
+                    "Review students who may benefit from a conversation.",
+                    "How the dataset, estimates and evaluation fit together.",
+                  ][page]}
+            </p>
+          </div>
+          {[2, 3, 4, 6].includes(page) && (
+            <nav className="research-tabs" aria-label="Research sections">
+              {[3, 2, 4, 6].map((i) => (
+                <button
+                  key={i}
+                  aria-current={page === i ? "page" : undefined}
+                  onClick={() => nav(i)}
+                >
+                  {pages[i]}
+                </button>
+              ))}
+            </nav>
+          )}
           {error && <p role="alert">{error}</p>}
           {overview && model ? (
             <>
@@ -459,117 +529,155 @@ function App() {
                       V(undefined);
                     }}
                   >
-                    ← Back to enrollments
+                    ← Back to {pages[page].toLowerCase()}
                   </button>
                   <Panel
-                    title={detail.label}
+                    title="Course activity"
                     sub={
                       (courseLabels[detail.course] ?? detail.course) +
                       " · October 2014 intake"
                     }
                   >
-                    <div className="fields">
-                      {Object.entries(detail.features).map(([k, v]) => (
-                        <label key={k}>
-                          {featureNames[k] ?? k.replaceAll("_", " ")}
-                          <b>{String(v)}</b>
-                        </label>
-                      ))}
-                    </div>
-                    <Line
-                      points={detail.weekly.map((v: number, i: number) => [
-                        i,
-                        v,
-                      ])}
-                      x="Course week"
-                      y="Clicks through cutoff"
-                    />
-                    <h4>Submission history</h4>
-                    {detail.history.length ? (
-                      detail.history.map(
-                        ([d, t, id]: [number, string, number]) => (
-                          <p key={id}>
-                            {t} {id} · Submitted on day {d}
-                          </p>
-                        ),
-                      )
-                    ) : (
-                      <small>No recorded submissions through cutoff.</small>
-                    )}
+                    <h3>{detail.action}</h3>
+                    <p>
+                      {detail.features.missed} missed assessments ·{" "}
+                      {detail.features.submissions} submissions ·{" "}
+                      {detail.features.active_days} active days
+                    </p>
+                    <label className="review-control">
+                      Review status {reviewControl(detail)}
+                    </label>
+                    <details>
+                      <summary>View activity details</summary>
+                      <div className="fields">
+                        {Object.entries(detail.features).map(([k, v]) => (
+                          <label key={k}>
+                            {featureNames[k] ?? k.replaceAll("_", " ")}
+                            <b>{String(v)}</b>
+                          </label>
+                        ))}
+                      </div>
+                      <Line
+                        points={detail.weekly.map((v: number, i: number) => [
+                          i,
+                          v,
+                        ])}
+                        x="Course week"
+                        y="Clicks through cutoff"
+                      />
+                      <h4>Submission history</h4>
+                      {detail.history.length ? (
+                        detail.history.map(
+                          ([d, t, id]: [number, string, number]) => (
+                            <p key={id}>
+                              {t} {id} · Submitted on day {d}
+                            </p>
+                          ),
+                        )
+                      ) : (
+                        <small>No recorded submissions through cutoff.</small>
+                      )}
+                    </details>
+                    <details>
+                      <summary>Model estimate</summary>
+                      {estimate}
+                    </details>
                   </Panel>
-                  {estimate}
                 </>
               ) : (
                 <>
                   {page === 0 && (
                     <>
-                      <div className="kpis">
-                        {[
-                          [
-                            "Total enrollments",
-                            number(overview.enrollments),
-                            "Historical dataset",
-                          ],
-                          [
-                            "Eligible enrollments",
-                            number(overview.active),
-                            "At day " + model.day,
-                          ],
-                          [
-                            "Withdrawal rate",
-                            pct(
-                              overview.outcomes.Withdrawn /
-                                overview.enrollments,
-                            ),
-                            "Historical outcomes",
-                          ],
-                          [
-                            "Average engagement",
-                            number(overview.clicks),
-                            "Resource clicks per eligible enrollment",
-                          ],
-                        ].map(([k, v, s], i) => (
-                          <article key={k}>
-                            <label>
-                              <strong>{navigation[i]}</strong>
-                              {k}
-                            </label>
-                            <h3>{v}</h3>
-                            <small>{s}</small>
-                          </article>
-                        ))}
+                      <div className="hero">
+                        <div className="hero-copy">
+                          <div className="kicker">
+                            <i />
+                            Student support
+                          </div>
+                          <h2>
+                            {queue ? number(queue.total) : "…"}{" "}
+                            <span>check-ins to review</span>
+                          </h2>
+                          <p>
+                            High-priority enrollments still awaiting a teacher’s
+                            review.
+                          </p>
+                          <button onClick={() => directory(true)}>
+                            Open check-in list <span>→</span>
+                          </button>
+                        </div>
+                        <div className="notebook" aria-hidden="true">
+                          <div className="paper">
+                            <div className="rings">
+                              <i />
+                              <i />
+                              <i />
+                              <i />
+                            </div>
+                            <small>COURSE REGISTER</small>
+                            <b>Day {model.day}</b>
+                            <div className="rules" />
+                            <div className="ribbon" />
+                          </div>
+                        </div>
                       </div>
-                      <div className="grid">
-                        <Panel
-                          title="Weekly learning activity"
-                          sub="Total learning-platform clicks by course week"
-                        >
-                          <Line
-                            points={Object.entries(overview.weekly)
-                              .map(([k, v]) => [+k, Number(v)])
-                              .sort((a, b) => a[0] - b[0])}
-                            x="Course week"
-                            y="Total clicks"
-                          />
-                        </Panel>
-                        <Panel
-                          title="Student outcomes"
-                          sub="Final results across all enrollments"
-                        >
-                          <Bars data={overview.outcomes} />
-                        </Panel>
+                      <div className="home-grid">
+                        <section className="queue">
+                          <div className="cardhead">
+                            <h2>Next check-ins</h2>
+                            <button
+                              className="link"
+                              onClick={() => directory(true)}
+                            >
+                              View all →
+                            </button>
+                          </div>
+                          <small>Pending reviews, highest priority first</small>
+                          {queue?.items.map((r: Bag) => (
+                            <button
+                              className="queue-row"
+                              key={r.id}
+                              onClick={() => profile(r)}
+                            >
+                              <span className="avatar">{r.course[0]}</span>
+                              <span className="person">
+                                <b>{r.label}</b>
+                                <small>
+                                  {courseLabels[r.course]} · {r.action}
+                                </small>
+                              </span>
+                              <span className="arrow">›</span>
+                            </button>
+                          ))}
+                          {queue?.total === 0 && (
+                            <p>
+                              All high-priority check-ins have been reviewed.
+                            </p>
+                          )}
+                        </section>
+                        <section className="courses">
+                          <h2>Course directory</h2>
+                          <small>Browse enrollments by course</small>
+                          <div className="course-list">
+                            {Object.keys(overview.courses)
+                              .sort()
+                              .map((k) => (
+                                <button
+                                  key={k}
+                                  onClick={() => directory(false, k)}
+                                >
+                                  <span>{courseLabels[k] ?? k}</span>
+                                  <span aria-hidden="true">↗</span>
+                                </button>
+                              ))}
+                          </div>
+                        </section>
                       </div>
-                      <Panel
-                        title="Support priorities"
-                        sub="One enrollment is one learner taking one course in a particular intake. Numbers are anonymous demo references."
-                      >
-                        {table}
-                      </Panel>
                     </>
                   )}
                   {(page === 1 || page === 5) && (
                     <Panel
-                      title="Enrollment queue"
+                      title={page === 5 ? "Review list" : "Student register"}
                       sub="October 2014 intake · anonymous enrollment numbers · highest estimated risk first"
                     >
                       {table}
@@ -910,8 +1018,8 @@ function App() {
             !error && <p>Loading cohort analytics…</p>
           )}
           <div className="notice">
-            Research demonstration · Risk estimates have limited calibration and
-            require educator review. Use only for supportive outreach.
+            Demo cohort · Open University, October 2014. Educators review each
+            suggestion before offering support.
           </div>
         </div>
       </main>

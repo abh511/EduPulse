@@ -1,8 +1,10 @@
 # EduPulse
 
-EduPulse is a student success analytics portfolio project that estimates subsequent withdrawal among students still enrolled at day 28. Educators can inspect observed behavior, compare estimators and record a human decision about supportive outreach.
+EduPulse helps educators decide whom to check in with after four weeks of course activity. Open a pending check-in, inspect missed work and recent activity, then record the support offered. The demonstration uses anonymized historical Open University enrollments.
 
-![Executive overview from the running application](docs/overview.png)
+![Teaching overview with pending check-ins and a course directory](docs/overview.png)
+
+**Data science case study.** The project compares six estimators using student-disjoint chronological splits. On 9,123 held-out enrollments, logistic regression achieved average precision of 0.304 against a prevalence baseline of 0.186. The chosen threshold flagged 27.2% of enrollments and captured 46.3% of subsequent withdrawals. Open **Project research** in the app for the comparisons, subgroup audit and prediction playground, or read the [model card](docs/model_card.md).
 
 ## Run locally
 
@@ -20,12 +22,12 @@ Open http://localhost:8000 and use http://localhost:8000/docs for the interactiv
 
 ## What the app contains
 
-- Executive overview with historical outcomes, weekly activity and a ranked support queue.
+- Teaching overview with pending high-priority check-ins and a course directory.
 - Student search, pagination, course and risk filters, cutoff-limited submission histories and weekly activity.
 - Learning analytics with module withdrawal rates, assessment distribution and engagement summaries.
 - Model comparison with ROC, PR, calibration, confusion counts, validation threshold sensitivity and permutation importance.
 - Prediction playground with cross-field checks, observed starting profiles and signed log-odds explanations.
-- Intervention center with SQLite review statuses. Actions are suggestions and require an educator's decision.
+- Check-in list with SQLite review statuses. Actions are suggestions and require an educator's decision.
 - Dataset methodology, held-out group audits and cross-window evaluation.
 
 ## Architecture

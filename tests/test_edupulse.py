@@ -124,6 +124,8 @@ def test_api(tmp_path, monkeypatch):
             api.get("/api/students?q=" + row["id"]).json()["items"][0]["status"]
             == "Reviewed"
         )
+        assert api.get("/api/students", params={"q": row["label"], "status": "Pending review"}).json()["total"] == 0
+        assert api.get("/api/students", params={"q": row["label"], "status": "Reviewed"}).json()["total"] == 1
 
 
 def test_missing_artifacts_return_503(tmp_path, monkeypatch):
